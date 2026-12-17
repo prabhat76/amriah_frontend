@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Heart, Star, Sparkles } from 'lucide-react'
 import type { ProductSummary } from '@/lib/api'
+import { formatUsd } from '@/lib/currency'
 
 interface Props {
   product: ProductSummary
@@ -113,9 +114,9 @@ export default function ProductCard({ product: p, images: extraImages }: Props) 
         )}
 
         <div className="flex items-center gap-2 mt-2">
-          <span className="text-sm font-medium text-navy">₹{p.price.toLocaleString('en-IN')}</span>
+          <span className="text-sm font-medium text-navy">{formatUsd(p.price)}</span>
           {hasDiscount && (
-            <span className="text-xs text-stone line-through">₹{p.compareAtPrice!.toLocaleString('en-IN')}</span>
+            <span className="text-xs text-stone line-through">{formatUsd(p.compareAtPrice!)}</span>
           )}
         </div>
 

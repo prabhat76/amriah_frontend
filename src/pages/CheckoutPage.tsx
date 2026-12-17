@@ -2,10 +2,18 @@ import { useState, FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Lock, CheckCircle2, Loader2, ChevronRight } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
-import { addressApi, cartApi, ordersApi, ApiError } from '@/lib/api'
+import { addressApi, cartApi, ordersApi, paymentsApi, ApiError, type OrderResponse } from '@/lib/api'
+import PayPalCheckoutButton from '@/components/PayPalCheckoutButton'
+import { formatUsd } from '@/lib/currency'
 
 type Step = 'address' | 'payment'
+type PaymentMethod = 'STRIPE' | 'PAYPAL' | 'COD'
 const PLACEHOLDER = 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=100&q=70'
+const PAYMENT_METHODS: { id: PaymentMethod; label: string; desc: string }[] = [
+  { id: 'COD', label: 'Cash on Delivery', desc: 'Pay when your order arrives' },
+  { id: 'STRIPE', label: 'Credit / Debit Card', desc: 'Visa, Mastercard, Amex — via Stripe' },
+  { id: 'PAYPAL', label: 'PayPal', desc: 'Pay with your PayPal account' },
+]
 
 // ─── Per-country postal code rules ──────────────────────────────────────────
 const POSTAL_RULES: Record<string, { pattern: RegExp; example: string; label: string }> = {
@@ -78,13 +86,14 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
+  const [payPalOrderNumber, setPayPalOrderNumber] = useState<string | null>(null)
 
   const [address, setAddress] = useState({
     fullName: '', phone: '', line1: '', line2: '',
     city: '', stateProvince: '', postalCode: '', country: 'GB',
   })
   const [touched, setTouched] = useState<Partial<Record<AddressKey, boolean>>>({})
-  const [payment, setPayment] = useState({ method: 'COD' })
+  const [payment, setPayment] = useState<{ method: PaymentMethod }>({ method: 'COD' })
 
   // Compute inline errors only for touched fields
   const fieldError = (k: AddressKey) =>
@@ -117,66 +126,104 @@ export default function CheckoutPage() {
     setStep('payment')
   }
 
+  const createCheckoutOrder = async (method: PaymentMethod): Promise<OrderResponse> => {
+    const addr = await addressApi.create({
+      fullName: address.fullName,
+      phone: address.phone,
+      line1: address.line1,
+      line2: address.line2 || undefined,
+      city: address.city,
+      stateProvince: address.stateProvince || undefined,
+      postalCode: address.postalCode,
+      country: address.country,
+    })
+
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const syncableItems = items.filter(item => uuidPattern.test(item.variantId))
+    if (syncableItems.length === 0) {
+      throw new ApiError(400, 'INVALID_CART',
+        'Your cart contains demo items that cannot be ordered. Please browse the shop, add real products to your cart, and try again.')
+    }
+
+    let cartSynced = false
+    try {
+      await cartApi.clear().catch(() => {})
+      let syncedCount = 0
+      for (const item of syncableItems) {
+        try {
+          await cartApi.addItem(item.variantId, item.qty)
+          syncedCount++
+        } catch {
+          // Individual item unavailable — skip it
+        }
+      }
+      cartSynced = syncedCount > 0
+    } catch {
+      // Cart sync entirely unavailable — attempt checkout anyway
+    }
+
+    if (!cartSynced) {
+      throw new ApiError(400, 'CART_SYNC_FAILED',
+        'Could not add items to your cart. The selected variants may be out of stock. Please go back to the shop and re-add your items.')
+    }
+
+    return ordersApi.checkout({
+      shippingAddressId: addr.id,
+      paymentMethod: method,
+    })
+  }
+
   const handlePlaceOrder = async (e: FormEvent) => {
     e.preventDefault()
+    if (payment.method === 'PAYPAL') return
     setLoading(true); setError(null)
     try {
-      const addr = await addressApi.create({
-        fullName: address.fullName,
-        phone: address.phone,
-        line1: address.line1,
-        line2: address.line2 || undefined,
-        city: address.city,
-        stateProvince: address.stateProvince || undefined,
-        postalCode: address.postalCode,
-        country: address.country,
-      })
-
-      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-      const syncableItems = items.filter(item => UUID_RE.test(item.variantId))
-
-      if (syncableItems.length === 0) {
-        throw new ApiError(400, 'INVALID_CART',
-          'Your cart contains demo items that cannot be ordered. Please browse the shop, add real products to your cart, and try again.')
-      }
-
-      let cartSynced = false
-      try {
-        await cartApi.clear().catch(() => {})
-        let syncedCount = 0
-        for (const item of syncableItems) {
-          try {
-            await cartApi.addItem(item.variantId, item.qty)
-            syncedCount++
-          } catch {
-            // Individual item unavailable — skip it
-          }
-        }
-        cartSynced = syncedCount > 0
-      } catch {
-        // Cart sync entirely unavailable — attempt checkout anyway
-      }
-
-      if (!cartSynced) {
-        throw new ApiError(400, 'CART_SYNC_FAILED',
-          'Could not add items to your cart. The selected variants may be out of stock. Please go back to the shop and re-add your items.')
-      }
-
-      // 3. Place order
-      const order = await ordersApi.checkout({
-        shippingAddressId: addr.id,
-        paymentMethod: payment.method as 'STRIPE' | 'PAYPAL' | 'COD',
-      })
-
+      const order = await createCheckoutOrder(payment.method)
       const pt = order.paymentToken
       if (payment.method === 'STRIPE' && pt && !pt.startsWith('SIMULATED_')) {
         // Real Stripe flow — stripe.confirmPayment({ clientSecret: pt })
       }
-
       clearCart()
       setOrderNumber(order.orderNumber)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Failed to place order. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handlePayPalCreateOrder = async () => {
+    setLoading(true); setError(null)
+    try {
+      const order = await createCheckoutOrder('PAYPAL')
+      if (!order.paymentToken) {
+        throw new ApiError(400, 'PAYPAL_ORDER_MISSING', 'PayPal did not return an order ID.')
+      }
+      setPayPalOrderNumber(order.orderNumber)
+      return order.paymentToken
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not start PayPal checkout.')
+      throw e instanceof Error ? e : new Error('Could not start PayPal checkout.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handlePayPalApprove = async (paypalOrderId: string) => {
+    if (!payPalOrderNumber) {
+      setError('The order details were lost. Please restart checkout.')
+      return
+    }
+    setLoading(true); setError(null)
+    try {
+      const capture = await paymentsApi.capturePayPalOrder(paypalOrderId)
+      if (capture.status !== 'COMPLETED') {
+        throw new ApiError(400, 'PAYPAL_CAPTURE_INCOMPLETE', 'PayPal has not completed the payment.')
+      }
+      clearCart()
+      setOrderNumber(payPalOrderNumber)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'PayPal payment could not be completed.')
     } finally {
       setLoading(false)
     }
@@ -405,11 +452,7 @@ export default function CheckoutPage() {
                 <div>
                   <p className="eyebrow mb-4">Payment Method</p>
                   <div className="space-y-3">
-                    {[
-                      { id: 'COD', label: 'Cash on Delivery', desc: 'Pay when your order arrives' },
-                      { id: 'STRIPE', label: 'Credit / Debit Card', desc: 'Visa, Mastercard, Amex — via Stripe' },
-                      { id: 'PAYPAL', label: 'PayPal', desc: 'Pay with your PayPal account' },
-                    ].map(m => (
+                    {PAYMENT_METHODS.map(m => (
                       <label key={m.id} className={`flex items-start gap-4 p-4 border cursor-pointer transition-colors ${
                         payment.method === m.id ? 'border-gold bg-gold/5' : 'border-mist hover:border-stone'
                       }`}>
@@ -426,10 +469,29 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
-                <button type="submit" disabled={loading} className="btn-gold w-full gap-2">
-                  {loading && <Loader2 size={15} className="animate-spin" />}
-                  {loading ? 'Placing order…' : `Place Order · $${total.toFixed(2)}`}
-                </button>
+                {payment.method === 'PAYPAL' ? (
+                  <PayPalCheckoutButton
+                    createOrder={handlePayPalCreateOrder}
+                    onApprove={({ orderID }) => handlePayPalApprove(orderID)}
+                    onCancel={() => {
+                      setPayPalOrderNumber(null)
+                      setError('PayPal checkout was cancelled. No payment was captured; you can try again.')
+                    }}
+                    onError={error => setError(
+                      error instanceof Error ? error.message : 'PayPal checkout failed. Please try again.'
+                    )}
+                  />
+                ) : (
+                  <button type="submit" disabled={loading} className="btn-gold w-full gap-2">
+                    {loading && <Loader2 size={15} className="animate-spin" />}
+                    {loading ? 'Placing order…' : `Place Order · ${formatUsd(total)}`}
+                  </button>
+                )}
+                {payment.method === 'PAYPAL' && loading && (
+                  <p className="text-xs text-stone text-center flex items-center justify-center gap-2">
+                    <Loader2 size={13} className="animate-spin" /> Processing PayPal checkout…
+                  </p>
+                )}
                 <p className="text-[10px] text-stone text-center">
                   By placing your order you agree to ASTRIMI's Terms of Service and Privacy Policy.
                 </p>
@@ -451,10 +513,10 @@ export default function CheckoutPage() {
                     <p className="caption mt-0.5">
                       {[item.size, item.color].filter(Boolean).join(' · ')}
                     </p>
-                    <p className="text-xs text-navy mt-1">${item.unitPrice.toFixed(2)} × {item.qty}</p>
+                    <p className="text-xs text-navy mt-1">{formatUsd(item.unitPrice)} × {item.qty}</p>
                   </div>
                   <p className="text-xs font-medium text-navy shrink-0">
-                    ${(item.unitPrice * item.qty).toFixed(2)}
+                    {formatUsd(item.unitPrice * item.qty)}
                   </p>
                 </div>
               ))}
@@ -464,23 +526,23 @@ export default function CheckoutPage() {
 
             <div className="space-y-2 text-xs mb-4">
               <div className="flex justify-between text-stone">
-                <span>Subtotal</span><span>${subtotal.toFixed(2)}</span>
+                <span>Subtotal</span><span>{formatUsd(subtotal)}</span>
               </div>
               <div className="flex justify-between text-stone">
                 <span>Shipping</span>
-                <span>{shipping === 0 ? <span className="text-gold">Free</span> : `$${shipping.toFixed(2)}`}</span>
+                <span>{shipping === 0 ? <span className="text-gold">Free</span> : formatUsd(shipping)}</span>
               </div>
               <div className="flex justify-between text-stone">
-                <span>Tax (8%)</span><span>${tax.toFixed(2)}</span>
+                <span>Tax (8%)</span><span>{formatUsd(tax)}</span>
               </div>
             </div>
             <div className="divider mb-4" />
             <div className="flex justify-between font-medium text-navy">
-              <span>Total</span><span>${total.toFixed(2)}</span>
+              <span>Total</span><span>{formatUsd(total)}</span>
             </div>
             {shipping > 0 && (
               <p className="text-[10px] text-stone mt-3">
-                Free shipping on orders over $100
+                Free shipping on orders over {formatUsd(100)}
               </p>
             )}
           </div>

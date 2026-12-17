@@ -14,6 +14,7 @@ import {
   ProductCreateBody, ProductUpdateBody, VariantCreateBody, CategoryResponse,
   ApiError,
 } from '@/lib/api'
+import { formatUsd, formatUsdCompact } from '@/lib/currency'
 
 // ─── Shared ───────────────────────────────────────────────────────────────────
 
@@ -70,7 +71,7 @@ function OverviewTab() {
 
   const fmt = (n: number | undefined | null) => {
     if (n == null || isNaN(n)) return '—'
-    return n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${n.toFixed(0)}`
+    return formatUsdCompact(n)
   }
 
   return (
@@ -380,7 +381,7 @@ function OrderDetailModal({ order: initial, onClose, onUpdated }: {
                     <p className="text-[10px] text-stone/50">{[item.size, item.color].filter(Boolean).join(' · ')} · SKU: {item.sku}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-xs font-semibold text-navy">{order.currency} {item.lineTotal.toLocaleString()}</p>
+                    <p className="text-xs font-semibold text-navy">{formatUsd(item.lineTotal)}</p>
                     <p className="text-[10px] text-stone/50">x{item.quantity}</p>
                   </div>
                 </div>
@@ -390,12 +391,12 @@ function OrderDetailModal({ order: initial, onClose, onUpdated }: {
 
           {/* Totals */}
           <div className="bg-stone/5 p-4 rounded-sm space-y-1.5 text-xs">
-            <div className="flex justify-between text-stone/70"><span>Subtotal</span><span>{order.currency} {order.subtotal.toLocaleString()}</span></div>
-            {order.discount > 0 && <div className="flex justify-between text-green-600"><span>Discount</span><span>- {order.currency} {order.discount.toLocaleString()}</span></div>}
-            <div className="flex justify-between text-stone/70"><span>Shipping</span><span>{order.shippingCost === 0 ? 'Free' : `${order.currency} ${order.shippingCost}`}</span></div>
-            <div className="flex justify-between text-stone/70"><span>Tax</span><span>{order.currency} {order.tax.toLocaleString()}</span></div>
+            <div className="flex justify-between text-stone/70"><span>Subtotal</span><span>{formatUsd(order.subtotal)}</span></div>
+            {order.discount > 0 && <div className="flex justify-between text-green-600"><span>Discount</span><span>- {formatUsd(order.discount)}</span></div>}
+            <div className="flex justify-between text-stone/70"><span>Shipping</span><span>{order.shippingCost === 0 ? 'Free' : formatUsd(order.shippingCost)}</span></div>
+            <div className="flex justify-between text-stone/70"><span>Tax</span><span>{formatUsd(order.tax)}</span></div>
             <div className="flex justify-between font-semibold text-navy pt-1 border-t border-stone/20">
-              <span>Total</span><span>{order.currency} {order.total.toLocaleString()}</span>
+              <span>Total</span><span>{formatUsd(order.total)}</span>
             </div>
           </div>
 
@@ -735,7 +736,7 @@ function BulkUploadModal({ categories, onDone, onCancel }: {
                         <td className="px-3 py-2 text-navy font-medium">{r.name}</td>
                         <td className="px-3 py-2 font-mono text-stone/60">{r.sku}</td>
                         <td className="px-3 py-2 text-stone/60">{categories.find(c => c.id === r.categoryId)?.name}</td>
-                        <td className="px-3 py-2 font-semibold">₹{r.price}</td>
+                        <td className="px-3 py-2 font-semibold">{formatUsd(r.price)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1188,8 +1189,8 @@ function ProductsTab() {
                     <p className="text-xs font-medium text-navy line-clamp-1">{p.name}</p>
                     <p className="text-[10px] text-stone/40 font-mono">{p.sku} · {p.categoryName}</p>
                     <div className="flex gap-2 mt-0.5">
-                      <span className="text-[10px] font-semibold text-navy">${p.price.toFixed(2)}</span>
-                      {p.compareAtPrice && <span className="text-[10px] text-stone/40 line-through">${p.compareAtPrice.toFixed(2)}</span>}
+                      <span className="text-[10px] font-semibold text-navy">{formatUsd(p.price)}</span>
+                      {p.compareAtPrice && <span className="text-[10px] text-stone/40 line-through">{formatUsd(p.compareAtPrice)}</span>}
                       {p.featured && <span className="text-[10px] text-gold font-semibold">★ Featured</span>}
                       {p.newArrival && <span className="text-[10px] text-indigo-500 font-semibold">New</span>}
                     </div>
@@ -1251,7 +1252,7 @@ function ProductsTab() {
                               <div className="flex-1 grid grid-cols-4 gap-2">
                                 <span className="font-mono text-stone/60 truncate">{v.sku}</span>
                                 <span className="text-stone/80">{[v.size, v.color].filter(Boolean).join(' / ') || '—'}</span>
-                                <span className="font-semibold text-navy">${v.effectivePrice.toFixed(2)}</span>
+                                <span className="font-semibold text-navy">{formatUsd(v.effectivePrice)}</span>
                                 <span className={v.stockQuantity < 5 ? 'text-red-500 font-semibold' : 'text-stone/60'}>
                                   Stock: {v.stockQuantity}
                                 </span>

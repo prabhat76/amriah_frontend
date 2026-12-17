@@ -385,6 +385,23 @@ export interface OrderTrackingResponse {
   estimatedDelivery: string | null
 }
 
+export interface PayPalConfigResponse {
+  clientId: string
+}
+
+export interface PayPalCaptureResponse {
+  paypalOrderId: string
+  status: string
+  amount: number
+  currency: string
+}
+
+export const paymentsApi = {
+  paypalConfig: () => get<PayPalConfigResponse>('/payments/paypal/config', false),
+  capturePayPalOrder: (paypalOrderId: string) =>
+    post<PayPalCaptureResponse>(`/payments/paypal/capture/${encodeURIComponent(paypalOrderId)}`),
+}
+
 export const ordersApi = {
   checkout: (body: {
     shippingAddressId: string

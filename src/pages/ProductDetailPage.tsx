@@ -4,6 +4,7 @@ import { ChevronRight, ChevronLeft, Minus, Plus, Star, Loader2, Heart, Sparkles 
 import { productsApi, reviewsApi, aiApi, ProductDetail, ReviewResponse, ProductSummary } from '@/lib/api'
 import { useCart } from '@/context/CartContext'
 import ProductCard from '@/components/ProductCard'
+import { formatUsd } from '@/lib/currency'
 
 const PLACEHOLDER = 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=600&q=80'
 
@@ -23,6 +24,7 @@ export default function ProductDetailPage() {
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
   const [qty, setQty] = useState(1)
   const [sizeError, setSizeError] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null)
   const [addedMsg, setAddedMsg] = useState(false)
   const [activeTab, setActiveTab] = useState<'description' | 'reviews' | 'shipping'>('description')
 
@@ -37,9 +39,9 @@ export default function ProductDetailPage() {
     fetcher
       .then(async detail => {
         setProduct(detail)
-        setSelectedColor(detail.availableColors[0] ?? '')
-        const first = detail.variants.find(v => v.active)
-        if (first) setSelectedVariantId(first.id)
+        const first = detail.variants.find(v => v.active && v.stockQuantity > 0)
+        setSelectedColor(first?.color ?? detail.availableColors[0] ?? '')
+        setSelectedVariantId(first?.id ?? null)
         productsApi.recordView(detail.product.id).catch(() => {})
         const [revRes, relRes] = await Promise.allSettled([
           reviewsApi.listForProduct(detail.product.id, 0, 5),
@@ -52,24 +54,45 @@ export default function ProductDetailPage() {
       .finally(() => setLoading(false))
   }, [id])
 
+  const orderableVariants = product?.variants.filter(v => v.active && v.stockQuantity > 0) ?? []
+  const availableSizes = product?.availableSizes.filter(size =>
+    orderableVariants.some(v =>
+      v.size === size && (!selectedColor || v.color === selectedColor || !v.color)
+    )
+  ) ?? []
+
   const handleSizeSelect = (size: string) => {
-    setSelectedSize(size); setSizeError(false)
-    const v = product?.variants.find(
-      v => v.active && v.size === size && (!selectedColor || v.color === selectedColor || !v.color)
+    setSelectedSize(size); setSizeError(false); setAvailabilityError(null)
+    const v = orderableVariants.find(
+      v => v.size === size && (!selectedColor || v.color === selectedColor || !v.color)
     )
     setSelectedVariantId(v?.id ?? null)
   }
 
+  const handleColorSelect = (color: string) => {
+    setSelectedColor(color)
+    setSizeError(false); setAvailabilityError(null)
+    const available = orderableVariants.filter(v => v.color === color)
+    const v = available.find(v => !selectedSize || v.size === selectedSize) ?? available[0]
+    if (selectedSize && !available.some(v => v.size === selectedSize)) setSelectedSize('')
+    setSelectedVariantId(v?.id ?? null)
+  }
+
+  const selectedVariant = orderableVariants.find(v => v.id === selectedVariantId)
+
   const handleAdd = () => {
     if (!product) return
-    // Require a valid UUID variantId — if the product has no variants, it cannot be ordered
-    const variantId = selectedVariantId ?? product.variants.find(v => v.active)?.id ?? ''
+    const variantId = selectedVariant?.id ?? ''
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    if (!UUID_RE.test(variantId)) {
-      setSizeError(true)
+    if (!selectedVariant || !UUID_RE.test(variantId)) {
+      setAvailabilityError('That size and colour are out of stock. Please choose another option.')
       return
     }
-    if (!selectedSize && (product.availableSizes.length ?? 0) > 0) { setSizeError(true); return }
+    if (!selectedSize && availableSizes.length > 0) { setSizeError(true); return }
+    if (qty > selectedVariant.stockQuantity) {
+      setAvailabilityError(`Only ${selectedVariant.stockQuantity} available in this size and colour.`)
+      return
+    }
     addItem(
       { id: product.product.id, name: product.product.name, mainImageUrl: product.product.mainImageUrl, price: product.product.price },
       variantId,
@@ -102,8 +125,8 @@ export default function ProductDetailPage() {
   const hasDiscount = p.compareAtPrice != null && p.compareAtPrice > effectivePrice
 
   // Unique colours from active variants
-  const variantColors = product.variants
-    .filter(v => v.active && v.color)
+  const variantColors = orderableVariants
+    .filter(v => v.color)
     .reduce<{ color: string; hex: string | null }[]>((acc, v) => {
       if (!acc.find(c => c.color === v.color)) acc.push({ color: v.color!, hex: v.colorHex ?? null })
       return acc
@@ -166,10 +189,10 @@ export default function ProductDetailPage() {
               <div className="flex items-center gap-4 flex-wrap">
                 <div className="flex items-baseline gap-2">
                   {hasDiscount ? <>
-                    <span className="font-display text-2xl text-gold">${effectivePrice.toFixed(2)}</span>
-                    <span className="text-sm text-stone line-through">${p.compareAtPrice!.toFixed(2)}</span>
+                    <span className="font-display text-2xl text-gold">{formatUsd(effectivePrice)}</span>
+                    <span className="text-sm text-stone line-through">{formatUsd(p.compareAtPrice!)}</span>
                   </> : (
-                    <span className="font-display text-2xl text-navy">${effectivePrice.toFixed(2)}</span>
+                    <span className="font-display text-2xl text-navy">{formatUsd(effectivePrice)}</span>
                   )}
                 </div>
                 {p.reviewCount > 0 && (
@@ -197,7 +220,7 @@ export default function ProductDetailPage() {
                 </p>
                 <div className="flex gap-2 flex-wrap">
                   {variantColors.map(({ color, hex }) => (
-                    <button key={color} onClick={() => setSelectedColor(color)} title={color}
+                    <button key={color} onClick={() => handleColorSelect(color)} title={color}
                       className={`w-9 h-9 border-2 transition-all ${selectedColor === color ? 'border-gold' : 'border-transparent hover:border-mist'}`}
                       style={{ backgroundColor: hex ?? color }} />
                   ))}
@@ -206,14 +229,14 @@ export default function ProductDetailPage() {
             )}
 
             {/* Size */}
-            {product.availableSizes.length > 0 && (
+            {availableSizes.length > 0 && (
               <div>
                 <p className={`eyebrow mb-3 ${sizeError ? 'text-red-400' : ''}`}>
                   Size {sizeError && <span className="font-normal normal-case tracking-normal">— please select a size</span>}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {product.availableSizes.map(s => (
-                    <button key={s} onClick={() => handleSizeSelect(s!)}
+                  {availableSizes.map(s => (
+                    <button key={s} onClick={() => handleSizeSelect(s)}
                       className={`min-w-[44px] h-11 px-3 text-xs font-medium border transition-colors ${
                         selectedSize === s ? 'bg-navy text-pearl border-navy' : `border-mist text-navy hover:border-gold ${sizeError ? 'border-red-200' : ''}`
                       }`}>{s}</button>
@@ -227,9 +250,9 @@ export default function ProductDetailPage() {
               <div className="flex items-center border border-mist">
                 <button onClick={() => setQty(Math.max(1, qty - 1))} className="w-11 h-12 flex items-center justify-center hover:bg-cream transition-colors"><Minus size={12} /></button>
                 <span className="w-10 text-center text-sm font-medium">{qty}</span>
-                <button onClick={() => setQty(qty + 1)} className="w-11 h-12 flex items-center justify-center hover:bg-cream transition-colors"><Plus size={12} /></button>
+                <button onClick={() => setQty(current => Math.min(current + 1, selectedVariant?.stockQuantity ?? current + 1))} className="w-11 h-12 flex items-center justify-center hover:bg-cream transition-colors"><Plus size={12} /></button>
               </div>
-              {product.variants.some(v => v.active) ? (
+              {orderableVariants.length > 0 ? (
                 <button onClick={handleAdd}
                   className={`flex-1 btn ${addedMsg ? 'bg-gold text-navy' : 'bg-navy text-pearl hover:bg-ink'} gap-2`}>
                   {addedMsg ? '✦ Added to Bag' : 'Add to Bag'}
@@ -237,7 +260,7 @@ export default function ProductDetailPage() {
               ) : (
                 <button disabled
                   className="flex-1 btn bg-stone/20 text-stone/60 cursor-not-allowed gap-2">
-                  Not Available to Order
+                  Sold Out
                 </button>
               )}
               {sizeError && !product.variants.some(v => v.active) && (
@@ -314,6 +337,7 @@ export default function ProductDetailPage() {
                   </ul>
                 )}
               </div>
+              {availabilityError && <p role="alert" className="text-xs text-red-500">{availabilityError}</p>}
             </div>
           </div>
         </div>

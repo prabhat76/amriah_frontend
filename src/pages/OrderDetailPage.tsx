@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { ordersApi } from '@/lib/api'
 import { useApi } from '@/hooks/useApi'
+import { formatUsd } from '@/lib/currency'
 
 // ─── Tracking steps ───────────────────────────────────────────────────────────
 
@@ -228,7 +229,7 @@ export default function OrderDetailPage() {
             </div>
             <div className="text-right flex flex-col items-end gap-2">
               <p className="font-display text-2xl text-navy">
-                {order.currency} {order.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {formatUsd(order.total)}
               </p>
               <StatusBadge status={order.status} />
               <span className={`text-xs font-semibold ${
@@ -298,7 +299,7 @@ export default function OrderDetailPage() {
                       </div>
                     </div>
                     <span className="text-sm font-medium text-navy shrink-0">
-                      {order.currency} {item.lineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatUsd(item.lineTotal)}
                     </span>
                   </div>
                 ))}
@@ -308,12 +309,12 @@ export default function OrderDetailPage() {
               <div className="border-t border-mist mt-6 pt-5 space-y-2 text-sm">
                 <div className="flex justify-between text-stone">
                   <span>Subtotal</span>
-                  <span>{order.currency} {order.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  <span>{formatUsd(order.subtotal)}</span>
                 </div>
                 {order.discount > 0 && (
                   <div className="flex justify-between text-green-600">
                     <span>Discount</span>
-                    <span>-{order.currency} {order.discount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    <span>-{formatUsd(order.discount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-stone">
@@ -321,19 +322,19 @@ export default function OrderDetailPage() {
                   <span>
                     {order.shippingCost === 0
                       ? 'Free'
-                      : `${order.currency} ${order.shippingCost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                      : formatUsd(order.shippingCost)
                     }
                   </span>
                 </div>
                 {order.tax > 0 && (
                   <div className="flex justify-between text-stone">
                     <span>Tax</span>
-                    <span>{order.currency} {order.tax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    <span>{formatUsd(order.tax)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-display text-base text-navy border-t border-mist pt-3">
                   <span>Total</span>
-                  <span>{order.currency} {order.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  <span>{formatUsd(order.total)}</span>
                 </div>
               </div>
             </div>

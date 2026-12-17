@@ -25,7 +25,7 @@ async function askChatbot(message: string, history: Message[]): Promise<string> 
     // Offline fallback responses
     const lower = message.toLowerCase()
     if (lower.includes('price') || lower.includes('cost')) {
-      return 'Our pieces range from ₹3,499 for kurta sets to ₹12,999 for sherwanis. Custom orders are priced based on fabric and embroidery. Would you like to know about a specific item?'
+      return 'Our prices are shown in US dollars. Custom orders are quoted based on fabric and embroidery. Would you like to know about a specific piece?'
     }
     if (lower.includes('custom') || lower.includes('bespoke')) {
       return 'Yes! Every piece at ASTRIMI can be customised — size, colour, fabric, and embroidery. Share your vision and our artisans will bring it to life. Visit the Custom Made page to get started.'

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Package, ChevronRight, Truck, Loader2 } from 'lucide-react'
 import { ordersApi, OrderResponse } from '@/lib/api'
 import { useApi } from '@/hooks/useApi'
+import { formatUsd } from '@/lib/currency'
 
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   PENDING:    { label: 'Pending',    color: 'text-yellow-700 bg-yellow-50 border-yellow-200' },
@@ -59,7 +60,7 @@ function OrderCard({ order }: { order: OrderResponse }) {
               {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
             </span>
             <span className="text-sm font-medium text-navy">
-              {order.currency} {order.total.toFixed(2)}
+              {formatUsd(order.total)}
             </span>
             {order.trackingNumber && (
               <span className="caption flex items-center gap-1">

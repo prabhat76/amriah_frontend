@@ -1,6 +1,7 @@
 import { X, Minus, Plus, ShoppingBag, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useCart } from '@/context/CartContext'
+import { formatUsd } from '@/lib/currency'
 
 const PLACEHOLDER = 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=200&q=80'
 
@@ -44,7 +45,7 @@ export default function CartSidebar() {
             <div className="flex justify-between mb-1.5">
               <span className="text-[10px] text-stone">Free shipping progress</span>
               <span className="text-[10px] text-gold font-medium">
-                {remaining > 0 ? `$${remaining.toFixed(0)} away` : '✦ Free shipping unlocked'}
+                {remaining > 0 ? `${formatUsd(remaining)} away` : '✦ Free shipping unlocked'}
               </span>
             </div>
             <div className="h-0.5 bg-mist">
@@ -95,7 +96,7 @@ export default function CartSidebar() {
                       {item.size && <span className="text-[10px] text-stone">Size: {item.size}</span>}
                       {item.color && <span className="text-[10px] text-stone">Colour: {item.color}</span>}
                     </div>
-                    <p className="text-sm font-medium text-navy mt-1">${item.unitPrice.toFixed(2)}</p>
+                    <p className="text-sm font-medium text-navy mt-1">{formatUsd(item.unitPrice)}</p>
 
                     {/* Qty + remove */}
                     <div className="flex items-center justify-between mt-3">
@@ -133,7 +134,7 @@ export default function CartSidebar() {
           <div className="border-t border-mist px-6 py-6 bg-pearl">
             <div className="flex justify-between mb-4">
               <span className="text-sm text-stone">Subtotal</span>
-              <span className="text-sm font-medium text-navy">${subtotal.toFixed(2)}</span>
+              <span className="text-sm font-medium text-navy">{formatUsd(subtotal)}</span>
             </div>
             <p className="text-xs text-stone mb-5">Shipping and taxes calculated at checkout</p>
             <Link
